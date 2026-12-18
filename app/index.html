@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool playground · Alcovia</title>
+  <style nonce="__NONCE__">
+    :root { --teal: #08796e; --muted: #596a7b; --line: #dce4e8; --pad: clamp(16px, 2.4vw, 28px); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f8fa; color: #15243b; font: 16px/1.5 system-ui, sans-serif; }
+    nav, main { width: min(1080px, 92%); margin: auto; }
+    header { background: white; border-bottom: 1px solid var(--line); }
+    nav, h2, a, .bar, button:not([hidden]) { display: flex; align-items: center; gap: 10px; }
+    nav { height: 72px; font-size: 15px; color: var(--muted); }
+    strong { font-size: 24px; letter-spacing: -1px; color: var(--teal); }
+    nav span { margin-left: 6px; padding-left: 16px; border-left: 1px solid var(--line); }
+    a, #copy { color: inherit; margin-left: auto; text-decoration: none; font-weight: 500; gap: 6px; }
+    a:hover, #copy:hover { color: var(--teal); text-decoration: underline; }
+    svg { width: 1.15em; height: 1.15em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    main { padding: clamp(24px, 5vh, 60px) 0; }
+    h1 { font-size: clamp(28px, 4vw, 36px); letter-spacing: -.04em; line-height: 1.2; margin: 0; }
+    p { margin: 8px 0 28px; color: var(--muted); }
+    .workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; }
+    form, section { min-width: 0; background: white; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 4px #15243b06; }
+    h2 { font-size: 18px; letter-spacing: -.02em; margin: 0; font-weight: 650; }
+    h2 svg { color: var(--teal); }
+    form h2, .bar { min-height: 68px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
+    fieldset { border: 0; min-width: 0; margin: 0; padding: var(--pad); }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    label { display: block; min-width: 0; font-size: 14px; font-weight: 600; }
+    small, #description { font-size: 13px; font-weight: 400; color: var(--muted); }
+    #description { margin: 8px 0 0; }
+    #fields label { margin-top: 20px; }
+    input, select, textarea, button { font: inherit; color: inherit; background: white; border: 0; border-radius: 8px; }
+    input, select, textarea { display: block; width: 100%; margin-top: 7px; padding: 10px 12px; border: 1px solid #c7d2da; font-size: 16px; font-weight: 400; }
+    textarea { min-height: 90px; resize: vertical; }
+    #caller, #tool, pre { font-family: Consolas, ui-monospace, monospace; }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    button { cursor: pointer; justify-content: center; }
+    form button { background: var(--teal); color: white; margin-top: 28px; width: 100%; padding: 12px; font-weight: 600; }
+    form button:hover { background: #056157; }
+    form button:disabled { opacity: .6; cursor: wait; }
+    form button svg { fill: currentColor; }
+    #copy { font-size: 14px; padding: 8px 0; color: var(--muted); }
+    output { font-size: 13px; font-weight: 600; color: var(--muted); padding: 2px 9px; border-radius: 20px; }
+    .success { background: #dff6ec; color: #076546; }
+    .error { background: #ffebeb; color: #a12020; }
+    section { display: flex; flex-direction: column; }
+    pre { flex: 1 1 0; min-height: 0; margin: 0; padding: var(--pad); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; }
+    @media (max-width: 800px) {
+      .workspace { grid-template-columns: 1fr; gap: 16px; }
+      pre { flex: auto; max-height: 65vh; font-size: 14px; }
+    }
+    @media (max-width: 480px) {
+      nav span, #copy svg { display: none; }
+      nav, form h2, .bar { min-height: 56px; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav>
+      <strong>Alcovia</strong>
+      <span>Assistant tools</span>
+      <a href="/docs" target="_blank" rel="noopener">API docs
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <h1>Tool playground</h1>
+    <p>Try a tool as a teen, parent, or coach. Use synthetic data only. Changes are shared and can be reset.</p>
+    <div class="workspace">
+      <form autocomplete="off">
+        <h2>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+          Request
+        </h2>
+        <fieldset disabled>
+          <div class="pair">
+            <label>Role
+              <select id="role">
+                <option value="parent">Parent</option>
+                <option value="teen">Teen</option>
+                <option value="coach">Coach</option>
+              </select>
+            </label>
+            <label>Caller ID<input id="caller" value="P001" required pattern=".*\S.*"></label>
+          </div>
+          <label>Tool<select id="tool" aria-describedby="description"></select></label>
+          <p id="description"></p>
+          <div id="fields"></div>
+          <button type="submit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg>
+            Run tool
+          </button>
+        </fieldset>
+      </form>
+      <section aria-labelledby="response">
+        <div class="bar">
+          <h2 id="response">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7q-2 0-2 2v4q0 3-3 3 3 0 3 3v4q0 2 2 2h2M15 3h2q2 0 2 2v4q0 3 3 3-3 0-3 3v4q0 2-2 2h-2"/></svg>
+            Response
+          </h2>
+          <output id="state">Loading…</output>
+          <button id="copy" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5q0-2-2-2H5q-2 0-2 2v8q0 2 2 2"/></svg>
+            <span>Copy</span>
+          </button>
+        </div>
+        <pre tabindex="0" aria-label="Tool response"></pre>
+      </section>
+    </div>
+  </main>
+  <script type="module" nonce="__NONCE__">
+    const $ = selector => document.querySelector(selector);
+    const form = $('form'), controls = $('fieldset'), tool = $('#tool');
+    const caller = $('#caller'), role = $('#role'), fields = $('#fields');
+    const state = $('#state'), result = $('pre'), copy = $('#copy');
+    const examples = {
+      name: 'Enter part of a student’s name', student_id: 'ST001', session_id: 'S001',
+      query: 'How long is a mentor session?', reason: 'mentor_change',
+      summary: 'What happened and what should the coach do?', text: 'Enter feedback',
+      new_datetime: '2026-12-28T17:30:00+05:30'
+    };
+
+    function showFields({description, parameters}) {
+      $('#description').textContent = description.split('. ')[0] + '.';
+      fields.replaceChildren();
+      for (const [name, prop] of Object.entries(parameters.properties)) {
+        const schema = prop.anyOf?.find(item => item.type !== 'null') ?? prop;
+        const multiline = ['text', 'summary'].includes(name);
+        const input = document.createElement(schema.enum ? 'select' : multiline ? 'textarea' : 'input');
+        input.name = name;
+        input.required = parameters.required?.includes(name) ?? false;
+        if (schema.enum) {
+          input.add(new Option('All', ''));
+          for (const value of schema.enum) input.add(new Option(value, value));
+        } else {
+          if (schema.format === 'date') input.type = 'date';
+          input.placeholder = examples[name] ?? '';
+          input.title = prop.description ?? '';
+        }
+        const label = document.createElement('label');
+        label.textContent = prop.title.replace(' Id', ' ID').replace('Datetime', 'date and time');
+        if (!input.required) {
+          const hint = document.createElement('small');
+          hint.textContent = ' (optional)';
+          label.append(hint);
+        }
+        label.append(input);
+        fields.append(label);
+      }
+    }
+
+    function display(status, message = '') {
+      state.textContent = status;
+      state.className = status.toLowerCase();
+      result.textContent = message;
+      result.scrollTop = 0;
+      copy.hidden = true;
+    }
+
+    const actions = new Set(__ACTIONS__);
+    let retry;
+    form.oninput = () => {
+      retry = null;
+      display('Ready', 'Run the tool to see its response.');
+    };
+    role.onchange = () => {
+      caller.value = {parent: 'P001', teen: 'ST001', coach: 'C01'}[role.value];
+      showFields(catalog[tool.selectedIndex]);
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const args = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
+      const body = JSON.stringify({role: role.value, caller_id: caller.value.trim(), args});
+      const headers = {'Content-Type': 'application/json'};
+      controls.disabled = true;
+      display('Running…');
+      try {
+        if (actions.has(tool.value)) {
+          if (retry?.tool !== tool.value || retry.body !== body) {
+            retry = {tool: tool.value, body, key: crypto.randomUUID()};
+          }
+          headers['Idempotency-Key'] = retry.key;
+        }
+        const response = await fetch(`/tools/${tool.value}`, {method: 'POST', headers, body});
+        const data = await response.json();
+        if (response.ok && typeof data.ok === 'boolean') retry = null;
+        display(data.ok ? 'Success' : 'Error', JSON.stringify(data, null, 2));
+        copy.hidden = false;
+      } catch {
+        display('Error', retry ? 'No confirmation. Run again without editing or reloading to retry safely.'
+                               : 'No response received. Check the service and try again.');
+      } finally {
+        controls.disabled = false;
+      }
+    };
+    copy.onclick = async () => {
+      const label = copy.querySelector('span');
+      try {
+        await navigator.clipboard.writeText(result.textContent);
+        label.textContent = 'Copied';
+      } catch {
+        label.textContent = 'Copy failed';
+      }
+      setTimeout(() => label.textContent = 'Copy', 1800);
+    };
+
+    let catalog;
+    try {
+      catalog = await (await fetch('/tools')).json();
+      for (const {name} of catalog) tool.add(new Option(name, name));
+      tool.onchange = () => showFields(catalog[tool.selectedIndex]);
+      tool.value = 'list_students';
+      showFields(catalog[tool.selectedIndex]);
+      controls.disabled = false;
+      form.requestSubmit();
+    } catch {
+      display('Error', 'Could not load tools. Check the service and refresh the page.');
+    }
+  </script>
+</body>
+</html>

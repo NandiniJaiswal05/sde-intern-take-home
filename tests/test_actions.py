@@ -14,11 +14,38 @@ def move(call, who='P014', session='S005', start='2026-12-28T17:30:00+05:30'):
 @pytest.mark.parametrize('who,session,code', [
     ('P001', 'S005', 'forbidden'), ('ST007', 'S007', 'invalid_request'),
     ('P005', 'S009', 'invalid_request'), ('ST002', 'S006', 'invalid_request'),
-    ('ST003', 'S010', 'invalid_request'), ('P004', 'S999', 'not_found'),
+    ('ST003', 'S010', 'invalid_request'), ('P004', 'S999', 'forbidden'),
 ])
 def test_ineligible_session(call, store, who, session, code):
     assert move(call, who, session)['error']['code'] == code
     assert not store.log.exists() and store.sessions == store.original
+
+
+def test_missing_and_inaccessible_sessions_are_indistinguishable(call, store):
+    assert move(call, 'P001', 'S005') == move(call, 'P001', 'S999')
+    assert not store.log.exists()
+
+
+@pytest.mark.parametrize('body', [b'{"confirm":false}', b'null', b' ', b'{}'])
+def test_reset_rejects_nonempty_body(client, store, call, body):
+    assert move(call)['ok']
+    before = store.log.read_bytes()
+    response = client.post('/reset', content=body)
+    assert response.json()['error']['code'] == 'invalid_request'
+    assert store.log.read_bytes() == before and store.moves['ST014'] == 1
+
+
+def test_reset_failure_preserves_state(client, store, call, monkeypatch):
+    assert move(call)['ok']
+    before = store.log.read_bytes()
+
+    def fail(source, target):
+        raise OSError('reset failed')
+
+    monkeypatch.setattr('app.store.os.replace', fail)
+    assert not client.post('/reset').json()['ok']
+    assert store.log.read_bytes() == before and store.moves['ST014'] == 1
+    assert Store(store.log).sessions == store.sessions
 
 
 @pytest.mark.parametrize('start', [

@@ -72,6 +72,19 @@ def test_normalized_dates_and_ids(call, student, day, log):
     assert set(entry) == {'log_id', 'student_id', 'date', 'text'}
 
 
+@pytest.mark.parametrize('bounds,expected', [
+    ({'to': '2026-11-17'}, ['L001', 'L003', 'same-day']),
+    ({'from': '2026-11-17'}, ['L003', 'same-day', 'L002', 'L004']),
+    ({'from': '2026-11-17', 'to': '2026-11-17'}, ['L003', 'same-day']),
+    ({'from': '2026-11-18', 'to': '2026-11-21'}, []),
+])
+def test_progress_includes_every_entry_on_boundary_dates(call, store, bounds, expected):
+    entries = store.progress['ST001']
+    entries.insert(2, dict(entries[1], log_id='same-day'))
+    data = call('get_progress', 'P001', student_id='ST001', **bounds)['data']
+    assert [row['log_id'] for row in data['entries']] == expected
+
+
 def test_missing_records(call):
     assert call('get_roadmap', 'P015', student_id='ST015')['error']['code'] == 'not_found'
     assert call('get_progress', 'ST015', student_id='ST015')['data'] == {'entries': []}

@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 .coverage
 /actions_log.jsonl
+/actions_log.lock
+.env
+.env.*
+!.env.example
+*.pem
+*.key

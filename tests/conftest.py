@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import create_app
+from app.api import create_app
 from app.store import Store
 
 
@@ -11,8 +11,15 @@ def store(tmp_path):
 
 
 @pytest.fixture
-def client(store):
-    with TestClient(create_app(store)) as api:
+def local_client():
+    def connect(store):
+        return TestClient(create_app(store), base_url='http://localhost', client=('127.0.0.1', 1234))
+    return connect
+
+
+@pytest.fixture
+def client(store, local_client):
+    with local_client(store) as api:
         yield api
 
 
