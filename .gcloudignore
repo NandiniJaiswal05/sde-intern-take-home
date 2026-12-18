@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!requirements.txt
+!app/
+app/*
+!app/*.py
+!app/index.html
+!data/
+data/*
+!data/*.json
+data/sample_calls.json
+__pycache__/
