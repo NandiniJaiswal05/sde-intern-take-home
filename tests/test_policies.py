@@ -27,6 +27,12 @@ def test_internal_faq(call, query, internal):
     'What happens if I miss a workshop?', 'Is there a certificate for every workshop?',
     'How do I get a certificate of payment?', 'Can I download my certificate?',
     'How can I change my coach?', 'Can I move my payment date?',
+    'Do you offer financial support?', 'How do I delete my data?',
+    'How long does a refund take to process?', 'When will the refund reach my account?',
+    'What is the deadline to submit my university application?',
+    'Can I transfer my certificate to another student?', 'How much does it cost to change my mentor?',
+    'How do I erase my personal information?', 'Can I get a student credit card?',
+    'Are there sessions on January 4?', 'Can I freeze my credit card?',
 ])
 def test_unrelated_question(call, query):
     assert call('search_faqs', 'C02', query=query)['data']['results'] == []
@@ -54,6 +60,12 @@ def test_unrelated_question(call, query):
     ('When are the workshop timings?', 'F009'),
     ('Are sessions held over the winter holidays?', 'F016'),
     ('What happens if I miss my mentor session?', 'F005'),
+    ('Do you accept credit cards?', 'F014'), ('Can I use a debit card?', 'F014'),
+    ('Are there sessions on January 1?', 'F016'), ('Are sessions held on 30th December?', 'F016'),
+    ('Do mentor sessions run on 2027-01-03?', 'F016'),
+    ('What is the minimum age to join?', 'F001'), ('What ages can join the program?', 'F001'),
+    ('How many weeks can I freeze the programme?', 'F011'),
+    ('How long do I have to request a refund?', 'F018'), ('Who can see my data?', 'F019'),
 ])
 def test_policy_intent_over_generic_terms(call, query, expected):
     rows = call('search_faqs', 'ST001', query=query)['data']['results']

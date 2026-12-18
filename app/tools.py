@@ -44,7 +44,7 @@ def session_view(row):
 
 
 def list_sessions(db, caller, args, allowed):
-    """Find session IDs and family summaries, earliest first. Upcoming means scheduled in the future, past is based on start time. Omit status for all, including cancellations. Confirm bookings during the winter break with a coach."""
+    """Find session IDs and family summaries, earliest first. Upcoming means scheduled in the future, past is based on start time. Omit status for all, including cancellations. A Dec 30–Jan 3 IST booking contradicts the winter break policy: report both and ask the coach before confirming."""
     rows = []
     for key in db.by_student.get(args.student_id, ()):
         row = db.sessions[key]
@@ -79,7 +79,7 @@ def winter_break(instant):
 
 
 def reschedule_session(db, caller, args, allowed):
-    """Move one confirmed upcoming session for an active student. Check list_sessions, confirm the ID and time with offset. Original start needs 12 hours’ notice; maximum three moves per student per request month. Avoid Dec 30–Jan 3 IST. On invalid_request explain the constraint and ask for another slot."""
+    """Move one confirmed upcoming session for an active student. Check list_sessions and confirm the ID and time with offset. Original start needs 12 hours’ notice; maximum three moves per student per request month. Avoid Dec 30–Jan 3 IST. For a replacement under one hour away, beyond 365 days or outside 08:00–21:00 IST, ask the coach instead."""
     row = db.sessions[args.session_id]
     sid = row['student_id']
     original = datetime.fromisoformat(row['start'])
@@ -101,6 +101,11 @@ def reschedule_session(db, caller, args, allowed):
     # Intervals include their start and exclude their end, so adjacent slots are safe.
     if winter_break(start) or winter_break(end - timedelta(microseconds=1)):
         raise s.ToolError('invalid_request', 'Choose a slot outside Dec 30 to Jan 3 inclusive (IST).')
+    # No mentor availability calendar: escalate unusual slots rather than promising them.
+    if not timedelta(hours=1) <= start - db.now <= timedelta(days=365):
+        raise s.ToolError('needs_clarification', 'Ask the coach about slots less than an hour or over 365 days away.')
+    if start.hour < 8 or end > start.replace(hour=21, minute=0, second=0, microsecond=0):
+        raise s.ToolError('needs_clarification', 'Ask the coach to confirm availability outside 08:00–21:00 IST.')
     candidates = set(db.by_student[sid]).union(db.by_mentor[row['mentor_id']])
     for key in candidates:
         other = db.sessions[key]

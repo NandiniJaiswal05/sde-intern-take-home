@@ -12,15 +12,36 @@ ALIASES = {
     'renewal': 'retention', 'privacy': 'data', 'program': 'programme', 'college': 'university',
 }
 TOPICS = set('''reschedule refund roadmap payment sibling retention escalation sla support whatsapp
-                university pause'''.split())
+                pause'''.split())
+BREAK_DATE = re.compile(
+    r'\b(?:dec(?:ember)?\s+3[01]|jan(?:uary)?\s+0?[1-3])(?:st|nd|rd|th)?\b|'
+    r'\b(?:3[01](?:st|th)?\s+dec(?:ember)?|0?[1-3](?:st|nd|rd)?\s+jan(?:uary)?)\b|'
+    r'\b\d{4}-(?:12-3[01]|01-0[1-3])\b')
 
 
 def topics(text):
     """Use the same subject and intent rules for queries and published questions."""
     text = re.sub(r'\bmoney\s+back\b', 'refund', text.casefold())
     words = {ALIASES.get(w, re.sub(r'(?<!s)s$', '', w)) for w in re.findall('[a-z]+', text)}
+    # Distinguish the requested fact from the policy subject. Eligibility isn't processing time.
+    if 'refund' in words:
+        if words & {'process', 'processing', 'receive', 'arrive', 'account', 'credited', 'status', 'issued'}:
+            return set()
+        if 'take' in words and 'long' in words:
+            return set()
+        return {'refund'}
+    if words & {'price', 'cost', 'charge', 'fee'} and 'sibling' not in words:
+        return set()
+    if 'university' in words:
+        if words & {'deadline', 'date', 'when', 'due', 'admission', 'eligibility'}:
+            return set()
+        return {'university'} if words & {'application', 'apply', 'help', 'support'} else set()
+    if 'data' in words:
+        if words & {'retention', 'erase', 'remove', 'delete', 'deletion', 'export', 'download', 'store', 'stored'}:
+            return set()
+        return {'data'} if words & {'see', 'access', 'view', 'visible', 'protected', 'protect', 'protection', 'safe', 'security'} or 'privacy' in text else set()
     if 'certificate' in words:
-        if words & {'miss', 'missing', 'lost', 'replace', 'replacement', 'download', 'payment', 'workshop'}:
+        if words & {'miss', 'missing', 'lost', 'replace', 'replacement', 'download', 'payment', 'workshop', 'transfer', 'send'}:
             return set()
         return {'certificate'}
     if 'workshop' in words:
@@ -28,10 +49,16 @@ def topics(text):
         if words & {'reschedule', 'move', 'change', 'miss', 'cancel', 'refund', 'winter', 'recording'}:
             return set()
         return {'workshop'} if words == {'workshop'} or words & {'when', 'time', 'timing', 'schedule', 'day', 'held', 'often', 'long'} else set()
+    if 'session' in words and BREAK_DATE.search(text):
+        return {'winter'}
     if 'winter' in words:
         return {'winter'} if words & {'break', 'holiday', 'session', 'vacation'} else set()
     if 'break' in words and words & {'exam', 'travel', 'programme'}:
         return {'pause'}
+    if {'freeze', 'programme'} <= words:
+        return {'pause'}
+    if 'age' in words and words & {'join', 'programme', 'alcovia', 'enrol', 'enroll', 'eligible'}:
+        return {'overview'}
     if words & {'move', 'change'}:
         # Changing a mentor after a session is different from changing a mentor session.
         if {'mentor', 'change'} <= words and not re.search(r'\bmentor\s+sessions?\b', text):
@@ -47,8 +74,12 @@ def topics(text):
         return {'tracked'}
     if 'download' in words:
         return {'download'} if words & {'app', 'link'} else set()
-    if 'data' in words:
-        return set() if 'retention' in words else {'data'}
+    if 'card' in words and words & {'accept', 'accepted', 'use', 'payment'} and 'freeze' not in words:
+        return {'payment'}
+    if 'support' in words and not words & {'hour', 'whatsapp', 'timing', 'available', 'open'}:
+        return set()
+    if words & {'financial', 'financially', 'scholarship', 'funding'}:
+        return set()
     if subjects := words & TOPICS:
         return subjects
     if 'long' in words and words & {'session', 'mentor', 'coach'}:

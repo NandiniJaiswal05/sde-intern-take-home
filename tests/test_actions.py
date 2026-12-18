@@ -57,6 +57,18 @@ def test_replacement_refusals(call, start):
     assert move(call, start=start)['error']['code'] == 'invalid_request'
 
 
+@pytest.mark.parametrize('start', [
+    '2026-12-21T10:00:01+05:30', '2026-12-22T23:59:00+05:30',
+    '2026-12-23T03:00:00+05:30', '2036-07-14T15:00:00+05:30',
+    '2027-01-03T18:30:00Z',  # exactly midnight Jan 4 IST: outside break but overnight
+])
+def test_unconfirmed_slots_need_coach_without_consuming_quota(call, store, start):
+    result = move(call, start=start)
+    assert result['error']['code'] == 'needs_clarification'
+    assert 'coach' in result['error']['message']
+    assert not store.log.exists() and not store.moves and store.sessions == store.original
+
+
 @pytest.mark.parametrize('minutes,ok', [(719, False), (720, True), (721, True)])
 def test_notice_on_original_only(call, store, minutes, ok):
     store.sessions['S005'] = dict(store.sessions['S005'], start=(store.now + timedelta(minutes=minutes)).isoformat())
@@ -75,7 +87,7 @@ def test_move_one_child_restart_then_reset_twice(call, client, store):
     def schedule(sid):
         return call('list_sessions', 'P004', student_id=sid, status='upcoming')['data']['sessions']
     kabir, anaya = schedule('ST005'), schedule('ST006')
-    start = '2027-01-03T18:30:00Z'  # midnight Jan 4 IST
+    start = '2027-01-04T02:30:00Z'  # first daytime slot after winter break: 08:00 IST
     assert move(call, 'P004', 'S004', start)['ok']
     assert schedule('ST005') == kabir and schedule('ST006')[-1]['start'] == start
     replay = Store(store.log)
