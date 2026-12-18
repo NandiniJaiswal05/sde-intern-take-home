@@ -151,6 +151,8 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
                 return failure('invalid_request', "Use an ISO timestamp with offset for 'new_datetime', e.g. 2026-12-28T17:30:00+05:30.")
             if field == 'status':
                 return failure('invalid_request', "Use 'upcoming' or 'past' for status, or omit it.")
+            if field == 'text' and issue['type'] in ('string_too_short', 'string_pattern_mismatch'):
+                return failure('invalid_request', 'Please enter your feedback.')
             return failure('invalid_request', f"Check '{field}': {issue['msg']}.")
 
         target = store.authorized_target(args, allowed)

@@ -23,9 +23,10 @@ def topics(text):
     """Use the same subject and intent rules for queries and published questions."""
     text = re.sub(r'\bmoney\s+back\b', 'refund', text.casefold())
     words = {ALIASES.get(w, re.sub(r'(?<!s)s$', '', w)) for w in re.findall('[a-z]+', text)}
-    # Distinguish the requested fact from the policy subject. Eligibility isn't processing time.
+    # Programme refunds cover eligibility, not individual workshops or payment timing.
     if 'refund' in words:
-        if words & {'process', 'processing', 'receive', 'arrive', 'account', 'credited', 'status', 'issued'}:
+        if words & {'workshop', 'process', 'processed', 'processing', 'receive', 'arrive',
+                    'account', 'credited', 'status', 'issued', 'wait', 'waiting'}:
             return set()
         if 'take' in words and 'long' in words:
             return set()
@@ -46,7 +47,7 @@ def topics(text):
         return {'certificate'}
     if 'workshop' in words:
         # The only workshop policy describes the schedule.
-        if words & {'reschedule', 'move', 'change', 'miss', 'cancel', 'refund', 'winter', 'recording'}:
+        if words & {'reschedule', 'move', 'change', 'miss', 'cancel', 'winter', 'recording'}:
             return set()
         return {'workshop'} if words == {'workshop'} or words & {'when', 'time', 'timing', 'schedule', 'day', 'held', 'often', 'long'} else set()
     if 'session' in words and BREAK_DATE.search(text):
@@ -83,6 +84,8 @@ def topics(text):
     if subjects := words & TOPICS:
         return subjects
     if 'long' in words and words & {'session', 'mentor', 'coach'}:
+        if words & {'wait', 'waiting', 'waitlist', 'queue'}:
+            return set()
         return {'duration'}
     if 'programme' in words and words & {'long', 'alcovia'}:
         return {'overview'}

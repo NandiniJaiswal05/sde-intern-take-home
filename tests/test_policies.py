@@ -29,6 +29,9 @@ def test_internal_faq(call, query, internal):
     'How can I change my coach?', 'Can I move my payment date?',
     'Do you offer financial support?', 'How do I delete my data?',
     'How long does a refund take to process?', 'When will the refund reach my account?',
+    'When will my refund be processed?', 'Can I get a refund for a missed workshop?',
+    'Can I get my money back for a workshop?', 'How long is the waiting list for a mentor?',
+    'How long do I have to wait for a mentor session?', 'How long is the coach waitlist?',
     'What is the deadline to submit my university application?',
     'Can I transfer my certificate to another student?', 'How much does it cost to change my mentor?',
     'How do I erase my personal information?', 'Can I get a student credit card?',
@@ -126,3 +129,9 @@ def test_sessions(call, sid, filters, expected):
 ])
 def test_invalid_arguments(call, tool, args):
     assert call(tool, 'P001', student_id='ST001', **args)['error']['code'] == 'invalid_request'
+
+
+@pytest.mark.parametrize('text', ['', '  \t\n'])
+def test_blank_feedback_message(call, text):
+    error = call('log_feedback', 'ST010', student_id='ST010', text=text)['error']
+    assert error == {'code': 'invalid_request', 'message': 'Please enter your feedback.'}
