@@ -8,5 +8,4 @@ app/*
 !data/
 data/*
 !data/*.json
-data/sample_calls.json
 __pycache__/

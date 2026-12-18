@@ -23,11 +23,12 @@ def test_synthetic_peer_has_no_evaluation_exemption(store):
 
 
 def test_public_demo_has_isolated_bounded_state(store):
-    from app.demo import app, demo_store
+    from app.demo import COOKIE, app, sandboxes
 
     origin = 'https://demo.example'
     with TestClient(app, base_url=origin, client=('192.0.2.1', 1234)) as remote:
         assert 'synthetic' in remote.get('/').text
+        demo_store = sandboxes[remote.cookies[COOKIE]]
         assert len(remote.get('/tools').json()) == 8
         body = dict(role='parent', caller_id='P001', args=dict(student_id='ST001', text='Test'))
         assert remote.post('/tools/log_feedback', json=body, headers={'Origin': origin}).json()['ok']
@@ -35,6 +36,32 @@ def test_public_demo_has_isolated_bounded_state(store):
         assert demo_store.log.read_bytes()
         assert remote.post('/reset').json()['ok']
         assert not demo_store.log.read_bytes() and not store.log.exists()
+
+
+def test_reviewers_have_separate_moves_retries_and_resets():
+    from app.demo import app
+
+    origin = 'https://demo.example'
+    move = dict(role='parent', caller_id='P001', args=dict(session_id='S001', new_datetime='2026-12-28T07:30:00Z'))
+    listing = dict(role='parent', caller_id='P001', args=dict(student_id='ST001'))
+
+    def starts(client):
+        rows = client.post('/tools/list_sessions', json=listing).json()['data']['sessions']
+        return {r['start'] for r in rows}
+
+    with TestClient(app, base_url=origin) as first, TestClient(app, base_url=origin) as second:
+        response = first.get('/')
+        second.get('/docs')
+        initial = starts(second)
+        assert first.post('/tools/reschedule_session', json=move, headers={'Idempotency-Key': 'one'}).json()['ok']
+        assert starts(second) == initial
+        assert second.post('/reset').json()['ok']
+        assert move['args']['new_datetime'] in starts(first)
+        move['args']['new_datetime'] = '2026-12-28T09:30:00Z'
+        assert second.post('/tools/reschedule_session', json=move, headers={'Idempotency-Key': 'one'}).json()['ok']
+        assert move['args']['new_datetime'] not in starts(first)
+        cookie = response.headers['set-cookie'].lower()
+        assert all(flag in cookie for flag in ('secure', 'httponly', 'samesite=strict'))
 
 
 def test_full_demo_refuses_new_writes_without_losing_retry(client, store, monkeypatch):

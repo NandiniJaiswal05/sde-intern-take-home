@@ -12,7 +12,8 @@ def visible_text(value: str) -> str:
 
 Text = Annotated[str, Field(min_length=1, pattern=r'\S'), AfterValidator(visible_text)]
 Identifier = Annotated[Text, Field(max_length=128)]
-Day = Annotated[str, Field(pattern=r'^\d{4}-\d{2}-\d{2}$', json_schema_extra={'format': 'date'})]
+Day = Annotated[str, Field(pattern=r'^\d{4}-\d{2}-\d{2}$', json_schema_extra={'format': 'date'}),
+                AfterValidator(lambda value: date.fromisoformat(value).isoformat())]
 
 
 class ToolError(Exception):
@@ -31,6 +32,21 @@ class Request(Args):
     args: dict
 
 
+class Success(Args):
+    ok: Literal[True]
+    data: dict
+
+
+class Error(Args):
+    code: Literal['forbidden', 'not_found', 'invalid_request', 'needs_clarification']
+    message: str
+
+
+class Refusal(Args):
+    ok: Literal[False]
+    error: Error
+
+
 class FindStudent(Args):
     name: Text | None = Field(None, max_length=256, description='Part of a student name. Omit to see all matches.')
 
@@ -44,12 +60,8 @@ class Progress(Student):
     to: Day | None = Field(None, description='Inclusive last date (YYYY-MM-DD).')
 
     def model_post_init(self, context):
-        if self.since:
-            date.fromisoformat(self.since)
-        if self.to:
-            date.fromisoformat(self.to)
         if self.since and self.to and self.since > self.to:
-            raise ValueError('Reversed date range')
+            raise ToolError('invalid_request', "'from' must be on or before 'to' (YYYY-MM-DD).")
 
 
 class Sessions(Student):

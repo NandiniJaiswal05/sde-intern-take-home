@@ -28,6 +28,34 @@ def test_missing_identity_or_target(client, call):
     assert call('reset', 'P004')['error']['code'] == 'not_found'
 
 
+def test_fixed_time_visible_in_catalog_and_playground(client, store):
+    descriptions = {t['name']: t['description'] for t in client.get('/tools').json()}
+    for text in [client.get('/').text, *(descriptions[n] for n in ('list_sessions', 'get_progress', 'reschedule_session'))]:
+        assert store.now.isoformat() in text and store.zone.key in text
+
+
+def test_swagger_examples_are_executable_and_document_refusals(client):
+    post = client.get('/openapi.json').json()['paths']['/tools/{name}']['post']
+    examples = post['requestBody']['content']['application/json']['examples']
+    assert set(examples) == {s['tool'] for s in samples}
+    for sample in samples:
+        name = sample['tool']
+        response = client.post('/tools/' + name, json=examples[name]['value'])
+        assert response.json() == sample['response']
+    assert '422' not in post['responses'] and '413' in post['responses']
+    assert post['responses']['200']['content']['application/json']['schema']
+
+
+@pytest.mark.parametrize('args,hint', [
+    ({'from': '2026-02-29'}, 'from'), ({'to': 'yesterday'}, 'to'),
+    ({'from': '2026-12-01', 'to': '2026-11-01'}, 'on or before'),
+])
+def test_progress_date_errors_guide_correction(call, args, hint):
+    error = call('get_progress', 'P001', student_id='ST001', **args)['error']
+    assert error['code'] == 'invalid_request' and hint in error['message']
+    assert 'YYYY-MM-DD' in error['message']
+
+
 @pytest.mark.parametrize('sample', samples, ids=lambda s: s['tool'])
 def test_reference_contract(client, sample):
     response = client.post('/tools/' + sample['tool'], json=sample['request'])

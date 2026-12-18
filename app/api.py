@@ -4,7 +4,7 @@ import secrets
 from contextlib import nullcontext
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import Body, Depends, FastAPI, Header, Path as PathParam, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.routing import APIRoute
@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from starlette.datastructures import MutableHeaders
 
 from . import schemas as s
-from .store import Store
+from .store import Store, load
 from .tools import action_result, actions, registry
 
 
@@ -89,7 +89,12 @@ class BrowserProtection:
 
 
 def create_app(store: Store, *, evaluation=True, public_demo=False):
+    clock = f'{store.now.isoformat()} ({store.zone.key})'
+    samples = load('sample_calls') if evaluation else []
+    examples = {sample['tool']: {'value': sample['request']} for sample in samples}
     api = FastAPI(title='Alcovia assistant tools', max_body_size=65536,
+                  description=f'Dataset time: {clock}. Select a tool name and its matching request example. '
+                              'See GET /tools for argument schemas. Keep cookies for consecutive hosted calls.',
                   openapi_url='/openapi.json' if evaluation else None)
     api.add_middleware(BrowserProtection, evaluation=evaluation and not public_demo)
 
@@ -110,7 +115,8 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
         return failure('invalid_request', 'Storage unavailable. Check the current state before retrying.')
 
     catalog = JSONResponse([
-        dict(name=name, description=fn.__doc__, parameters=model.model_json_schema())
+        dict(name=name, description=fn.__doc__ + (f' Now: {clock}.' if model in (s.Progress, s.Sessions, s.Move) else ''),
+             parameters=model.model_json_schema())
         for name, (model, fn) in registry.items()
     ]).body
 
@@ -118,7 +124,11 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
     async def discover():
         return Response(catalog, media_type='application/json')
 
-    def invoke(name: str, body: s.Request,
+    def request_store(request: Request):
+        return request.state.sandbox if public_demo else store
+
+    def invoke(name: str = PathParam(json_schema_extra={'enum': list(registry)}),
+               body: s.Request = Body(openapi_examples=examples), store: Store = Depends(request_store),
                idempotency_key: str | None = Header(None, pattern=r'^[!-~]{1,128}$')):
         if name not in registry:
             raise s.ToolError('not_found', 'Unknown tool. See GET /tools.')
@@ -131,7 +141,17 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
             if all(e['type'] == 'missing' for e in issues):
                 fields = ', '.join(e['loc'][0] for e in issues)
                 return failure('needs_clarification', f'Ask the user for: {fields}.')
-            return failure('invalid_request', f'Check the arguments and date ranges for {name} against GET /tools.')
+            issue = issues[0]
+            field = issue['loc'][0] if issue['loc'] else None
+            if issue['type'] == 'extra_forbidden':
+                return failure('invalid_request', f'Remove unexpected arguments. See GET /tools for {name}.')
+            if field in ('from', 'to'):
+                return failure('invalid_request', f"Use a valid calendar date for '{field}' (YYYY-MM-DD).")
+            if field == 'new_datetime':
+                return failure('invalid_request', "Use an ISO timestamp with offset for 'new_datetime', e.g. 2026-12-28T17:30:00+05:30.")
+            if field == 'status':
+                return failure('invalid_request', "Use 'upcoming' or 'past' for status, or omit it.")
+            return failure('invalid_request', f"Check '{field}': {issue['msg']}.")
 
         target = store.authorized_target(args, allowed)
         action = name in actions
@@ -144,11 +164,22 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
                 data = fn(store, body, args, allowed)
             return {'ok': True, 'data': data}
 
-    api.router.add_api_route('/tools/{name}', invoke, methods=['POST'], route_class_override=ToolRoute)
+    responses = {
+        200: {'model': s.Success | s.Refusal, 'description': 'Inspect ok first. forbidden: stop; not_found: no record; '
+              'invalid_request: correct the request; needs_clarification: ask before acting.',
+              'content': {'application/json': {'examples': {r['tool']: {'value': r['response']} for r in samples}}}},
+        413: {'description': 'Request exceeds 64 KiB.'},
+        '4XX': {'description': 'HTTP request rejected before tool execution.'},
+    }
+    api.router.add_api_route('/tools/{name}', invoke, methods=['POST'], responses=responses, route_class_override=ToolRoute)
 
     if evaluation:
         page = Path(__file__).with_name('index.html').read_text(encoding='utf8')
         page = page.replace('__ACTIONS__', json.dumps(list(actions)))
+        page = page.replace('__CLOCK__', clock)
+        page = page.replace('__SAMPLES__', json.dumps({s['tool']: s['request'] for s in samples}).replace('<', r'\u003c'))
+        page = page.replace('__STORAGE__', 'Temporary browser session. Keep cookies enabled.' if public_demo
+                            else 'Changes are saved to the local evaluation log.')
 
         @api.get('/', include_in_schema=False)
         async def playground():
@@ -162,7 +193,7 @@ def create_app(store: Store, *, evaluation=True, public_demo=False):
                 raise s.ToolError('invalid_request', 'Reset takes no request body.')
 
         @api.post('/reset', dependencies=[Depends(require_empty_body)])
-        def reset():
+        def reset(store: Store = Depends(request_store)):
             store.reset()
             return {'ok': True, 'data': {}}
 

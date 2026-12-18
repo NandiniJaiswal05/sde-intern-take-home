@@ -16,6 +16,13 @@
     nav span { margin-left: 6px; padding-left: 16px; border-left: 1px solid var(--line); }
     a, #copy { color: inherit; margin-left: auto; text-decoration: none; font-weight: 500; gap: 6px; }
     a:hover, #copy:hover { color: var(--teal); text-decoration: underline; }
+    nav a + a { margin-left: 12px; }
+    time { overflow-wrap: anywhere; }
+    details { margin-top: 16px; font-size: 14px; color: var(--muted); }
+    summary { cursor: pointer; }
+    #preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+    #sample { width: auto; margin: 0 0 0 auto; padding: 8px; background: none; color: var(--teal); font-size: 14px; }
+    #sample:hover { text-decoration: underline; }
     svg { width: 1.15em; height: 1.15em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     main { padding: clamp(24px, 5vh, 60px) 0; }
     h1 { font-size: clamp(28px, 4vw, 36px); letter-spacing: -.04em; line-height: 1.2; margin: 0; }
@@ -62,6 +69,7 @@
     <nav>
       <strong>Alcovia</strong>
       <span>Assistant tools</span>
+      <a href="https://github.com/NandiniJaiswal05/sde-intern-take-home" target="_blank" rel="noopener">GitHub</a>
       <a href="/docs" target="_blank" rel="noopener">API docs
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg>
       </a>
@@ -69,12 +77,13 @@
   </header>
   <main>
     <h1>Tool playground</h1>
-    <p>Try a tool as a teen, parent, or coach. Use synthetic data only. Changes are shared and can be reset.</p>
+    <p>Use synthetic data only. __STORAGE__<br>Dataset time: <time>__CLOCK__</time></p>
     <div class="workspace">
       <form autocomplete="off">
         <h2>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
           Request
+          <button type="button" id="sample" disabled>Load example</button>
         </h2>
         <fieldset disabled>
           <div class="pair">
@@ -85,11 +94,13 @@
                 <option value="coach">Coach</option>
               </select>
             </label>
-            <label>Caller ID<input id="caller" value="P001" required pattern=".*\S.*"></label>
+            <label>Caller ID<input id="caller" value="P001" required pattern=".*\S.*" list="callers"></label>
+            <datalist id="callers"></datalist>
           </div>
           <label>Tool<select id="tool" aria-describedby="description"></select></label>
           <p id="description"></p>
           <div id="fields"></div>
+          <details><summary>Request JSON</summary><code id="preview"></code></details>
           <button type="submit">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg>
             Run tool
@@ -124,8 +135,13 @@
       new_datetime: '2026-12-28T17:30:00+05:30'
     };
 
-    function showFields({description, parameters}) {
-      $('#description').textContent = description.split('. ')[0] + '.';
+    const samples = __SAMPLES__;
+    const sample = $('#sample');
+    function showFields({description, parameters}, values = {}) {
+      $('#description').textContent = description;
+      const ids = new Set(Object.values(samples).filter(s => s.role === role.value).map(s => s.caller_id));
+      ids.add(caller.value);
+      $('#callers').replaceChildren(...Array.from(ids, id => new Option(id, id)));
       fields.replaceChildren();
       for (const [name, prop] of Object.entries(parameters.properties)) {
         const schema = prop.anyOf?.find(item => item.type !== 'null') ?? prop;
@@ -141,6 +157,7 @@
           input.placeholder = examples[name] ?? '';
           input.title = prop.description ?? '';
         }
+        input.value = values[name] ?? '';
         const label = document.createElement('label');
         label.textContent = prop.title.replace(' Id', ' ID').replace('Datetime', 'date and time');
         if (!input.required) {
@@ -151,6 +168,7 @@
         label.append(input);
         fields.append(label);
       }
+      form.oninput();
     }
 
     function display(status, message = '') {
@@ -162,19 +180,30 @@
     }
 
     const actions = new Set(__ACTIONS__);
+    function requestBody() {
+      const args = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
+      return {role: role.value, caller_id: caller.value.trim(), args};
+    }
     let retry;
     form.oninput = () => {
       retry = null;
+      $('#preview').textContent = JSON.stringify(requestBody(), null, 2);
       display('Ready', 'Run the tool to see its response.');
     };
     role.onchange = () => {
       caller.value = {parent: 'P001', teen: 'ST001', coach: 'C01'}[role.value];
       showFields(catalog[tool.selectedIndex]);
     };
+    sample.onclick = () => {
+      const example = samples[tool.value];
+      role.value = example.role;
+      caller.value = example.caller_id;
+      showFields(catalog[tool.selectedIndex], example.args);
+    };
     form.onsubmit = async event => {
       event.preventDefault();
-      const args = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
-      const body = JSON.stringify({role: role.value, caller_id: caller.value.trim(), args});
+      const body = JSON.stringify(requestBody());
+      sample.disabled = true;
       const headers = {'Content-Type': 'application/json'};
       controls.disabled = true;
       display('Running…');
@@ -194,6 +223,7 @@
         display('Error', retry ? 'No confirmation. Run again without editing or reloading to retry safely.'
                                : 'No response received. Check the service and try again.');
       } finally {
+        sample.disabled = false;
         controls.disabled = false;
       }
     };
@@ -214,8 +244,9 @@
       for (const {name} of catalog) tool.add(new Option(name, name));
       tool.onchange = () => showFields(catalog[tool.selectedIndex]);
       tool.value = 'list_students';
-      showFields(catalog[tool.selectedIndex]);
       controls.disabled = false;
+      sample.disabled = false;
+      showFields(catalog[tool.selectedIndex]);
       form.requestSubmit();
     } catch {
       display('Error', 'Could not load tools. Check the service and refresh the page.');

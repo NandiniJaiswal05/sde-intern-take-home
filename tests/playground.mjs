@@ -11,13 +11,18 @@ Object.assign(globalThis, {
   document: {querySelector: pick}, Option: class {},
   FormData: class { constructor() { return [['student_id', 'ST001'], ['text', text]]; } },
   fetch: async (path, options) => {
-    if (path === '/tools') return {json: async () => [{name: 'list_students', description: 'Find.', parameters: {properties: {}}}]};
+    if (path === '/tools') return {json: async () => [{name: 'list_students', description: 'Find. Ask which student.', parameters: {properties: {}}}]};
     keys.push(options.headers['Idempotency-Key']);
     if (lost) throw new Error('Lost response');
     return {ok: true, json: async () => ({ok: true, data: {}})};
   }
 });
 await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
+assert.equal(pick('#description').textContent, 'Find. Ask which student.');
+pick('#sample').onclick();
+assert.ok(pick('#caller').value && pick('#role').value);
+assert.equal(JSON.parse(pick('#preview').textContent).caller_id, pick('#caller').value);
+assert.equal(keys.length, 0);
 pick('#caller').value = 'ST001';
 pick('#role').value = 'teen';
 async function submit(tool, loseResponse = false) {
